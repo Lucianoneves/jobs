@@ -18,4 +18,29 @@ model User {
   email     String   @unique
   password  String
   createdAt DateTime @default(now())
+  profile   Profile?
+}
+
+model Profile {
+  id           String     @id @default(cuid())
+  userId       String     @unique
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone        String?
+  birthDate    DateTime?  @db.Date
+  city         String?
+  state        String?
+  linkedin     String?
+  portfolio    String?
+  desiredRole  String?
+  summary      String?    @db.Text
+  workModel    WorkModel?
+  availability String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+enum WorkModel {
+  presencial
+  remoto
+  hibrido
 }

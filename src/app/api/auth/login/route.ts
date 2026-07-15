@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validations/auth";
 import { parseBody } from "@/lib/validations/parse";
 
-export async function POST(request: Request) {
+export async function POST(request: Request) { //  metodo para fazer o login e retornar o token
   try {
     const body = await request.json();
     const parsed = parseBody(loginSchema, body);
