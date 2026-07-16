@@ -1,18 +1,40 @@
-import type { Profile, User } from "@/generated/prisma/client";
-import type { BasicInfo, ProfessionalObjective } from "@/types/profile";
+import type {
+  Education,
+  Experience,
+  Language,
+  Profile,
+  Skill,
+  User,
+} from "@/generated/prisma/client";
+import type {
+  AcademicEducation,
+  BasicInfo,
+  Language as FormLanguage,
+  ProfessionalExperience,
+  ProfessionalObjective,
+  ResumeInfo,
+  Skill as FormSkill,
+} from "@/types/profile";
 import type { profileUpdateSchema } from "@/lib/validations/profile";
 import type { z } from "zod";
 
 type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 
-function formatDateOnly(value: Date): string { // Converte um objeto Date para uma string no formato YYYY-MM-DD
+export type ProfileWithRelations = Profile & {
+  experiences: Experience[];
+  educations: Education[];
+  skills: Skill[];
+  languages: Language[];
+};
+
+function formatDateOnly(value: Date): string {
   const year = value.getUTCFullYear();
   const month = String(value.getUTCMonth() + 1).padStart(2, "0");
   const day = String(value.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 
-function parseDateOnly(value: string): Date | null { // Converte uma string de data no formato YYYY-MM-DD para um objeto Date
+function parseDateOnly(value: string): Date | null {
   if (!value) {
     return null;
   }
@@ -26,36 +48,159 @@ function parseDateOnly(value: string): Date | null { // Converte uma string de d
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-export function profileToFormSections( // Converte os dados do perfil para os dados do formulário
+function emptyEducation(): AcademicEducation {
+  return {
+    id: crypto.randomUUID(),
+    institution: "",
+    course: "",
+    level: "",
+    startDate: "",
+    endDate: "",
+    inProgress: false,
+  };
+}
+
+function emptyExperience(): ProfessionalExperience {
+  return {
+    id: crypto.randomUUID(),
+    company: "",
+    role: "",
+    startDate: "",
+    endDate: "",
+    current: false,
+    description: "",
+  };
+}
+
+function emptySkill(): FormSkill {
+  return { id: crypto.randomUUID(), name: "", level: "" };
+}
+
+function emptyLanguage(): FormLanguage {
+  return { id: crypto.randomUUID(), name: "", level: "" };
+}
+
+export function isEmptyExperience(
+  item: Pick<ProfessionalExperience, "company" | "role">,
+) {
+  return !item.company.trim() && !item.role.trim();
+}
+
+export function isEmptyEducation(
+  item: Pick<AcademicEducation, "institution" | "course">,
+) {
+  return !item.institution.trim() && !item.course.trim();
+}
+
+export function isEmptySkill(item: Pick<FormSkill, "name">) {
+  return !item.name.trim();
+}
+
+export function isEmptyLanguage(item: Pick<FormLanguage, "name">) {
+  return !item.name.trim();
+}
+
+function resumeToForm(profile: Profile | null): ResumeInfo | null {
+  if (
+    !profile?.resumeFileName ||
+    !profile.resumeMimeType ||
+    profile.resumeSize == null ||
+    !profile.resumeUploadedAt
+  ) {
+    return null;
+  }
+
+  return {
+    fileName: profile.resumeFileName,
+    mimeType: profile.resumeMimeType,
+    size: profile.resumeSize,
+    uploadedAt: profile.resumeUploadedAt.toISOString(),
+  };
+}
+
+export { resumeToForm };
+
+export function profileToFormSections(
   user: Pick<User, "name" | "email">,
-  profile: Profile | null,
-): { basicInfo: BasicInfo; professionalObjective: ProfessionalObjective } {
+  profile: ProfileWithRelations | null,
+) {
+  const experiences = profile?.experiences ?? [];
+  const educations = profile?.educations ?? [];
+  const skills = profile?.skills ?? [];
+  const languages = profile?.languages ?? [];
+
   return {
     basicInfo: {
       fullName: user.name,
       email: user.email,
       phone: profile?.phone ?? "",
-      birthDate: profile?.birthDate
-        ? formatDateOnly(profile.birthDate)
-        : "",
+      birthDate: profile?.birthDate ? formatDateOnly(profile.birthDate) : "",
       city: profile?.city ?? "",
       state: profile?.state ?? "",
       linkedin: profile?.linkedin ?? "",
       portfolio: profile?.portfolio ?? "",
-    },
+    } satisfies BasicInfo,
     professionalObjective: {
       desiredRole: profile?.desiredRole ?? "",
       summary: profile?.summary ?? "",
       workModel: profile?.workModel ?? "",
       availability: profile?.availability ?? "",
-    },
+    } satisfies ProfessionalObjective,
+    professionalExperience:
+      experiences.length > 0
+        ? experiences.map(
+            (item): ProfessionalExperience => ({
+              id: item.id,
+              company: item.company,
+              role: item.role,
+              startDate: item.startDate ?? "",
+              endDate: item.endDate ?? "",
+              current: item.current,
+              description: item.description ?? "",
+            }),
+          )
+        : [emptyExperience()],
+    academicEducation:
+      educations.length > 0
+        ? educations.map(
+            (item): AcademicEducation => ({
+              id: item.id,
+              institution: item.institution,
+              course: item.course,
+              level: item.level ?? "",
+              startDate: item.startDate ?? "",
+              endDate: item.endDate ?? "",
+              inProgress: item.inProgress,
+            }),
+          )
+        : [emptyEducation()],
+    skills:
+      skills.length > 0
+        ? skills.map(
+            (item): FormSkill => ({
+              id: item.id,
+              name: item.name,
+              level: item.level ?? "",
+            }),
+          )
+        : [emptySkill()],
+    languages:
+      languages.length > 0
+        ? languages.map(
+            (item): FormLanguage => ({
+              id: item.id,
+              name: item.name,
+              level: item.level ?? "",
+            }),
+          )
+        : [emptyLanguage()],
+    resume: resumeToForm(profile),
   };
 }
 
-export function formSectionsToProfileData( // Converte os dados do formulário para os dados do perfil
-  basicInfo: ProfileUpdateInput["basicInfo"],
-  professionalObjective: ProfileUpdateInput["professionalObjective"],
-) {
+export function formSectionsToProfileData(input: ProfileUpdateInput) {
+  const { basicInfo, professionalObjective } = input;
+
   return {
     userName: basicInfo.fullName.trim(),
     profile: {
@@ -73,5 +218,47 @@ export function formSectionsToProfileData( // Converte os dados do formulário p
           : professionalObjective.workModel,
       availability: professionalObjective.availability.trim() || null,
     },
+    experiences: input.professionalExperience.map((item) => ({
+      company: item.company.trim(),
+      role: item.role.trim(),
+      startDate: item.startDate || null,
+      endDate: item.current ? null : item.endDate || null,
+      current: item.current,
+      description: item.description.trim() || null,
+    })),
+    educations: input.academicEducation.map((item) => ({
+      institution: item.institution.trim(),
+      course: item.course.trim(),
+      level: item.level === "" ? null : item.level,
+      startDate: item.startDate || null,
+      endDate: item.inProgress ? null : item.endDate || null,
+      inProgress: item.inProgress,
+    })),
+    skills: input.skills.map((item) => ({
+      name: item.name.trim(),
+      level: item.level === "" ? null : item.level,
+    })),
+    languages: input.languages.map((item) => ({
+      name: item.name.trim(),
+      level: item.level === "" ? null : item.level,
+    })),
+  };
+}
+
+export function filterFilledProfileLists(body: {
+  professionalExperience?: ProfessionalExperience[];
+  academicEducation?: AcademicEducation[];
+  skills?: FormSkill[];
+  languages?: FormLanguage[];
+}) {
+  return {
+    professionalExperience: (body.professionalExperience ?? []).filter(
+      (item) => !isEmptyExperience(item),
+    ),
+    academicEducation: (body.academicEducation ?? []).filter(
+      (item) => !isEmptyEducation(item),
+    ),
+    skills: (body.skills ?? []).filter((item) => !isEmptySkill(item)),
+    languages: (body.languages ?? []).filter((item) => !isEmptyLanguage(item)),
   };
 }

@@ -22,25 +22,114 @@ model User {
 }
 
 model Profile {
-  id           String     @id @default(cuid())
-  userId       String     @unique
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String       @id @default(cuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   phone        String?
-  birthDate    DateTime?  @db.Date
+  birthDate    DateTime?    @db.Date
   city         String?
   state        String?
   linkedin     String?
   portfolio    String?
   desiredRole  String?
-  summary      String?    @db.Text
+  summary      String?      @db.Text
   workModel    WorkModel?
   availability String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  resumeFileName   String?
+  resumeMimeType   String?
+  resumeSize       Int?
+  resumePath       String?
+  resumeUploadedAt DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  experiences  Experience[]
+  educations   Education[]
+  skills       Skill[]
+  languages    Language[]
+}
+
+model Experience {
+  id          String   @id @default(cuid())
+  profileId   String
+  profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  company     String
+  role        String
+  startDate   String?
+  endDate     String?
+  current     Boolean  @default(false)
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([profileId])
+}
+
+model Education {
+  id          String          @id @default(cuid())
+  profileId   String
+  profile     Profile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  institution String
+  course      String
+  level       EducationLevel?
+  startDate   String?
+  endDate     String?
+  inProgress  Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([profileId])
+}
+
+model Skill {
+  id        String      @id @default(cuid())
+  profileId String
+  profile   Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name      String
+  level     SkillLevel?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([profileId])
+}
+
+model Language {
+  id        String         @id @default(cuid())
+  profileId String
+  profile   Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name      String
+  level     LanguageLevel?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([profileId])
 }
 
 enum WorkModel {
   presencial
   remoto
   hibrido
+}
+
+enum EducationLevel {
+  fundamental
+  medio
+  tecnico
+  graduacao
+  pos_graduacao
+  mestrado
+  doutorado
+}
+
+enum SkillLevel {
+  basico
+  intermediario
+  avancado
+}
+
+enum LanguageLevel {
+  basico
+  intermediario
+  avancado
+  fluente
+  nativo
 }

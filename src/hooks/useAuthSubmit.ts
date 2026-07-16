@@ -1,10 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export function useAuthSubmit(redirectTo: string) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -20,6 +18,8 @@ export function useAuthSubmit(redirectTo: string) {
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
         body: JSON.stringify(body),
       });
 
@@ -27,13 +27,14 @@ export function useAuthSubmit(redirectTo: string) {
 
       if (!response.ok) {
         setError(data.error ?? fallbackError);
+        setIsSubmitting(false);
         return;
       }
 
-      router.push(redirectTo);
+      // Reload completo: limpa cache do App Router entre sessões
+      window.location.assign(redirectTo);
     } catch {
       setError("Erro de conexão. Tente novamente.");
-    } finally {
       setIsSubmitting(false);
     }
   };

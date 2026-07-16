@@ -1,48 +1,75 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { ResumeInfo } from "@/types/profile";
+import {
+  RESUME_MAX_SIZE_MB,
+  validateResumeFile,
+} from "@/lib/resume-constants";
 import { Button } from "@/components/ui/Button";
 import { FormSection } from "@/components/ui/FormSection";
 
 interface ResumeUploadSectionProps {
-  file: File | null;
-  onChange: (file: File | null) => void;
+  resume: ResumeInfo | null;
+  onChange: (resume: ResumeInfo | null) => void;
 }
 
-const ACCEPTED_TYPES = [
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
-const MAX_SIZE_MB = 5;
-
-export function ResumeUploadSection({ file, onChange }: ResumeUploadSectionProps) {
+export function ResumeUploadSection({
+  resume,
+  onChange,
+}: ResumeUploadSectionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
 
-  const validateFile = (selected: File): string | null => {
-    if (!ACCEPTED_TYPES.includes(selected.type)) {
-      return "Formato inválido. Envie um arquivo PDF ou Word (.doc, .docx).";
-    }
-    if (selected.size > MAX_SIZE_MB * 1024 * 1024) {
-      return `O arquivo deve ter no máximo ${MAX_SIZE_MB}MB.`;
-    }
-    return null;
-  };
+  const uploadFile = async (selected: File) => {
+    const validationError = validateResumeFile(selected);
 
-  const handleFile = (selected: File | null) => {
-    if (!selected) return;
-
-    const validationError = validateFile(selected);
     if (validationError) {
       setError(validationError);
       return;
     }
 
     setError(null);
-    onChange(selected);
+    setIsUploading(true);
+
+    try {
+      const body = new FormData();
+      body.append("file", selected);
+
+      const response = await fetch("/api/profile/resume", {
+        method: "POST",
+        body,
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.error ?? "Não foi possível enviar o currículo");
+        return;
+      }
+
+      onChange(data.resume);
+    } catch {
+      setError("Erro de conexão ao enviar o currículo");
+    } finally {
+      setIsUploading(false);
+      if (inputRef.current) {
+        inputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleFile = (selected: File | null) => {
+    if (!selected || isUploading || isRemoving) return;
+    void uploadFile(selected);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -52,21 +79,43 @@ export function ResumeUploadSection({ file, onChange }: ResumeUploadSectionProps
     if (dropped) handleFile(dropped);
   };
 
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const handleRemove = async () => {
+    setError(null);
+    setIsRemoving(true);
+
+    try {
+      const response = await fetch("/api/profile/resume", {
+        method: "DELETE",
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.error ?? "Não foi possível remover o currículo");
+        return;
+      }
+
+      onChange(null);
+      if (inputRef.current) {
+        inputRef.current.value = "";
+      }
+    } catch {
+      setError("Erro de conexão ao remover o currículo");
+    } finally {
+      setIsRemoving(false);
+    }
   };
+
+  const busy = isUploading || isRemoving;
 
   return (
     <FormSection
       title="Upload do Currículo"
-      description="Envie seu currículo em PDF ou Word. Tamanho máximo: 5MB."
+      description={`Envie seu currículo em PDF ou Word. Tamanho máximo: ${RESUME_MAX_SIZE_MB}MB.`}
     >
       <div
         onDragOver={(e) => {
           e.preventDefault();
-          setIsDragging(true);
+          if (!busy) setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
@@ -81,10 +130,11 @@ export function ResumeUploadSection({ file, onChange }: ResumeUploadSectionProps
           type="file"
           accept=".pdf,.doc,.docx"
           className="hidden"
+          disabled={busy}
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
 
-        {file ? (
+        {resume ? (
           <div className="space-y-3">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-green-950/40">
               <svg
@@ -102,21 +152,30 @@ export function ResumeUploadSection({ file, onChange }: ResumeUploadSectionProps
               </svg>
             </div>
             <div>
-              <p className="font-medium text-zinc-900 dark:text-zinc-100">{file.name}</p>
-              <p className="text-sm text-zinc-500">{formatFileSize(file.size)}</p>
+              <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                {resume.fileName}
+              </p>
+              <p className="text-sm text-zinc-500">
+                {formatFileSize(resume.size)}
+              </p>
             </div>
-            <div className="flex justify-center gap-2">
-              <Button variant="secondary" onClick={() => inputRef.current?.click()}>
-                Trocar arquivo
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => window.open("/api/profile/resume", "_blank")}
+                disabled={busy}
+              >
+                Baixar
               </Button>
               <Button
-                variant="danger"
-                onClick={() => {
-                  onChange(null);
-                  if (inputRef.current) inputRef.current.value = "";
-                }}
+                variant="secondary"
+                onClick={() => inputRef.current?.click()}
+                disabled={busy}
               >
-                Remover
+                {isUploading ? "Enviando..." : "Trocar arquivo"}
+              </Button>
+              <Button variant="danger" onClick={handleRemove} disabled={busy}>
+                {isRemoving ? "Removendo..." : "Remover"}
               </Button>
             </div>
           </div>
@@ -139,14 +198,24 @@ export function ResumeUploadSection({ file, onChange }: ResumeUploadSectionProps
             </div>
             <div>
               <p className="font-medium text-zinc-900 dark:text-zinc-100">
-                Arraste seu currículo aqui
+                {isUploading
+                  ? "Enviando currículo..."
+                  : "Arraste seu currículo aqui"}
               </p>
-              <p className="text-sm text-zinc-500">ou clique para selecionar</p>
+              {!isUploading && (
+                <p className="text-sm text-zinc-500">ou clique para selecionar</p>
+              )}
             </div>
-            <Button variant="secondary" onClick={() => inputRef.current?.click()}>
-              Selecionar arquivo
+            <Button
+              variant="secondary"
+              onClick={() => inputRef.current?.click()}
+              disabled={busy}
+            >
+              {isUploading ? "Enviando..." : "Selecionar arquivo"}
             </Button>
-            <p className="text-xs text-zinc-400">PDF, DOC ou DOCX — máx. 5MB</p>
+            <p className="text-xs text-zinc-400">
+              PDF, DOC ou DOCX — máx. {RESUME_MAX_SIZE_MB}MB
+            </p>
           </div>
         )}
       </div>

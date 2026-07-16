@@ -29,14 +29,18 @@ export function BasicInfoSection({ data, onChange }: BasicInfoSectionProps) {
           />
         </FormField>
 
-        <FormField label="E-mail" htmlFor="email" required>
+        <FormField
+          label="E-mail"
+          htmlFor="email"
+          required
+          hint="E-mail da conta (não editável)"
+        >
           <Input
             id="email"
             type="email"
             value={data.email}
-            onChange={(e) => update("email", e.target.value)}
-            placeholder="seu@email.com"
-            required
+            readOnly
+            className="bg-zinc-100 dark:bg-zinc-800"
           />
         </FormField>
 

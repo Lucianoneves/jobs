@@ -3,9 +3,11 @@ export type EducationLevel =
   | "medio"
   | "tecnico"
   | "graduacao"
-  | "pos-graduacao"
+  | "pos_graduacao"
   | "mestrado"
   | "doutorado";
+
+export type SkillLevel = "basico" | "intermediario" | "avancado";
 
 export type LanguageLevel =
   | "basico"
@@ -55,13 +57,20 @@ export interface ProfessionalExperience {
 export interface Skill {
   id: string;
   name: string;
-  level: "basico" | "intermediario" | "avancado" | "";
+  level: SkillLevel | "";
 }
 
 export interface Language {
   id: string;
   name: string;
   level: LanguageLevel | "";
+}
+
+export interface ResumeInfo {
+  fileName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
 }
 
 export interface ProfileFormData {
@@ -71,7 +80,7 @@ export interface ProfileFormData {
   professionalExperience: ProfessionalExperience[];
   skills: Skill[];
   languages: Language[];
-  resume: File | null;
+  resume: ResumeInfo | null;
 }
 
 export const createEmptyProfile = (): ProfileFormData => ({

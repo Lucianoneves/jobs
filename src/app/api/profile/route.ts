@@ -1,12 +1,26 @@
 import { NextResponse } from "next/server";
 import { getAuthUser, unauthorizedResponse } from "@/lib/auth-request";
 import {
+  filterFilledProfileLists,
   formSectionsToProfileData,
   profileToFormSections,
+  type ProfileWithRelations,
 } from "@/lib/profile-mapper";
 import { prisma } from "@/lib/prisma";
+import { getAuthenticatedUserProfile, profileInclude } from "@/lib/profile-query";
 import { profileUpdateSchema } from "@/lib/validations/profile";
 import { parseBody } from "@/lib/validations/parse";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+
+function jsonNoStore(data: unknown, init?: ResponseInit) {
+  const response = NextResponse.json(data, init);
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  response.headers.set("Pragma", "no-cache");
+  return response;
+}
 
 export async function GET() {
   try {
@@ -16,24 +30,20 @@ export async function GET() {
       return unauthorizedResponse();
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: authUser.userId },
-      include: { profile: true },
-    });
+    const result = await getAuthenticatedUserProfile(authUser.userId);
 
-    if (!user) {
+    if (!result) {
       return unauthorizedResponse();
     }
 
-    const { basicInfo, professionalObjective } = profileToFormSections(
-      user,
-      user.profile,
-    );
+    if (result.user.email.toLowerCase() !== authUser.email.toLowerCase()) {
+      return unauthorizedResponse();
+    }
 
-    return NextResponse.json({ basicInfo, professionalObjective });
+    return jsonNoStore(result.formData);
   } catch (error) {
     console.error("[GET /api/profile]", error);
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: "Erro interno do servidor",
         ...(process.env.NODE_ENV === "development" && {
@@ -54,43 +64,75 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.json();
-    const parsed = parseBody(profileUpdateSchema, body);
+    const filledLists = filterFilledProfileLists(body);
+
+    const parsed = parseBody(profileUpdateSchema, {
+      ...body,
+      ...filledLists,
+    });
 
     if (parsed.error) {
       return parsed.error;
     }
 
-    const { basicInfo, professionalObjective } = parsed.data;
-    const { userName, profile } = formSectionsToProfileData(
-      basicInfo,
-      professionalObjective,
-    );
+    const mapped = formSectionsToProfileData(parsed.data);
+    const nestedLists = {
+      experiences: { create: mapped.experiences },
+      educations: { create: mapped.educations },
+      skills: { create: mapped.skills },
+      languages: { create: mapped.languages },
+    };
 
     const user = await prisma.user.update({
       where: { id: authUser.userId },
       data: {
-        name: userName,
+        name: mapped.userName,
         profile: {
           upsert: {
             create: {
-              ...profile,
+              ...mapped.profile,
+              ...nestedLists,
             },
-            update: profile,
+            update: {
+              ...mapped.profile,
+              experiences: {
+                deleteMany: {},
+                create: mapped.experiences,
+              },
+              educations: {
+                deleteMany: {},
+                create: mapped.educations,
+              },
+              skills: {
+                deleteMany: {},
+                create: mapped.skills,
+              },
+              languages: {
+                deleteMany: {},
+                create: mapped.languages,
+              },
+            },
           },
         },
       },
-      include: { profile: true },
+      include: {
+        profile: {
+          include: profileInclude,
+        },
+      },
     });
 
-    const sections = profileToFormSections(user, user.profile);
+    if (user.email.toLowerCase() !== authUser.email.toLowerCase()) {
+      return unauthorizedResponse();
+    }
 
-    return NextResponse.json({
+    return jsonNoStore({
       message: "Perfil salvo com sucesso",
-      ...sections,
+      ...profileToFormSections(user, user.profile as ProfileWithRelations | null),
     });
   } catch (error) {
     console.error("[PUT /api/profile]", error);
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: "Erro interno do servidor",
         ...(process.env.NODE_ENV === "development" && {

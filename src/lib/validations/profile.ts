@@ -7,6 +7,63 @@ const optionalUrl = z
     message: "URL inválida",
   });
 
+const monthOptional = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || /^\d{4}-\d{2}$/.test(value), {
+    message: "Use o formato AAAA-MM",
+  });
+
+const educationLevelSchema = z.enum([
+  "fundamental",
+  "medio",
+  "tecnico",
+  "graduacao",
+  "pos_graduacao",
+  "mestrado",
+  "doutorado",
+  "",
+]);
+
+const skillLevelSchema = z.enum(["basico", "intermediario", "avancado", ""]);
+
+const languageLevelSchema = z.enum([
+  "basico",
+  "intermediario",
+  "avancado",
+  "fluente",
+  "nativo",
+  "",
+]);
+
+export const experienceItemSchema = z.object({
+  company: z.string().trim().min(1, "Empresa é obrigatória"),
+  role: z.string().trim().min(1, "Cargo é obrigatório"),
+  startDate: monthOptional,
+  endDate: monthOptional,
+  current: z.boolean(),
+  description: z.string().trim(),
+});
+
+export const educationItemSchema = z.object({
+  institution: z.string().trim().min(1, "Instituição é obrigatória"),
+  course: z.string().trim().min(1, "Curso é obrigatório"),
+  level: educationLevelSchema,
+  startDate: monthOptional,
+  endDate: monthOptional,
+  inProgress: z.boolean(),
+});
+
+export const skillItemSchema = z.object({
+  name: z.string().trim().min(1, "Habilidade é obrigatória"),
+  level: skillLevelSchema,
+});
+
+export const languageItemSchema = z.object({
+  name: z.string().trim().min(1, "Idioma é obrigatório"),
+  level: languageLevelSchema,
+});
+
 export const profileUpdateSchema = z.object({
   basicInfo: z.object({
     fullName: z
@@ -30,4 +87,8 @@ export const profileUpdateSchema = z.object({
     workModel: z.enum(["presencial", "remoto", "hibrido", ""]),
     availability: z.string().trim(),
   }),
+  professionalExperience: z.array(experienceItemSchema),
+  academicEducation: z.array(educationItemSchema),
+  skills: z.array(skillItemSchema),
+  languages: z.array(languageItemSchema),
 });

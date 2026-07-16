@@ -15,7 +15,7 @@ const educationLevels: { value: EducationLevel; label: string }[] = [
   { value: "medio", label: "Ensino Médio" },
   { value: "tecnico", label: "Técnico" },
   { value: "graduacao", label: "Graduação" },
-  { value: "pos-graduacao", label: "Pós-graduação" },
+  { value: "pos_graduacao", label: "Pós-graduação" },
   { value: "mestrado", label: "Mestrado" },
   { value: "doutorado", label: "Doutorado" },
 ];

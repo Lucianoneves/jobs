@@ -1,8 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { createEmptyProfile, type ProfileFormData } from "@/types/profile";
+import { useState } from "react";
+import {
+  createEmptyProfile,
+  type ProfileFormData,
+} from "@/types/profile";
 import { AcademicEducationSection } from "./sections/AcademicEducationSection";
 import { BasicInfoSection } from "./sections/BasicInfoSection";
 import { LanguagesSection } from "./sections/LanguagesSection";
@@ -22,44 +24,27 @@ const sections = [
   { id: "resume", label: "Currículo" },
 ] as const;
 
-export function ProfileForm() {
-  const router = useRouter();
-  const [formData, setFormData] = useState<ProfileFormData>(createEmptyProfile);
+interface ProfileFormProps {
+  userId: string;
+  email: string;
+  initialData: Omit<ProfileFormData, "resume"> & {
+    resume: ProfileFormData["resume"];
+  };
+}
+
+export function ProfileForm({ userId, email, initialData }: ProfileFormProps) {
+  const [formData, setFormData] = useState<ProfileFormData>(() => ({
+    ...createEmptyProfile(),
+    ...initialData,
+    basicInfo: {
+      ...initialData.basicInfo,
+      email, // sempre o e-mail da sessão autenticada
+    },
+  }));
   const [activeSection, setActiveSection] = useState<string>("basic");
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function loadProfile() { // Carrega o perfil do usuário
-      setIsLoading(true);
-      setLoadError(null);
-
-      try {
-        const response = await fetch("/api/profile"); // Faz uma requisição para a API para carregar o perfil do usuário
-        const data = await response.json(); // Converte a resposta da API para um objeto JSON
-
-        if (!response.ok) {
-          setLoadError(data.error ?? "Não foi possível carregar o perfil");
-          return;
-        }
-
-        setFormData((current) => ({ // Atualiza o estado com os dados do perfil
-          ...current,
-          basicInfo: data.basicInfo,
-          professionalObjective: data.professionalObjective,
-        }));
-      } catch {
-        setLoadError("Erro de conexão ao carregar o perfil");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    void loadProfile();
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,9 +52,11 @@ export function ProfileForm() {
     setSubmitMessage(null);
 
     try {
-      const response = await fetch("/api/profile", { // Faz uma requisição para a API para salvar o perfil do usuário
+      const response = await fetch("/api/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
         body: JSON.stringify({
           basicInfo: {
             fullName: formData.basicInfo.fullName,
@@ -81,21 +68,42 @@ export function ProfileForm() {
             portfolio: formData.basicInfo.portfolio,
           },
           professionalObjective: formData.professionalObjective,
+          academicEducation: formData.academicEducation,
+          professionalExperience: formData.professionalExperience,
+          skills: formData.skills,
+          languages: formData.languages,
         }),
       });
 
       const data = await response.json();
 
-      if (!response.ok) { // Se a resposta da API não for ok, exibe uma mensagem de erro
+      if (!response.ok) {
         setSubmitMessage(data.error ?? "Não foi possível salvar o perfil");
         return;
       }
 
-      setFormData((current) => ({
-        ...current,
-        basicInfo: data.basicInfo,
+      if (
+        data.basicInfo?.email &&
+        data.basicInfo.email.toLowerCase() !== email.toLowerCase()
+      ) {
+        setSubmitMessage("Sessão inconsistente. Faça login novamente.");
+        window.location.assign("/entrar");
+        return;
+      }
+
+      setFormData({
+        ...createEmptyProfile(),
+        basicInfo: {
+          ...data.basicInfo,
+          email,
+        },
         professionalObjective: data.professionalObjective,
-      }));
+        academicEducation: data.academicEducation,
+        professionalExperience: data.professionalExperience,
+        skills: data.skills,
+        languages: data.languages,
+        resume: data.resume ?? formData.resume,
+      });
       setSubmitMessage("Perfil salvo com sucesso!");
     } catch {
       setSubmitMessage("Erro de conexão. Tente novamente.");
@@ -104,7 +112,7 @@ export function ProfileForm() {
     }
   };
 
-  const scrollToSection = (id: string) => { // Scroll para a seção ativa
+  const scrollToSection = (id: string) => {
     setActiveSection(id);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -113,13 +121,18 @@ export function ProfileForm() {
     setIsLoggingOut(true);
 
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
     } finally {
-      router.push("/entrar");
+      // Navegação completa evita cache do App Router entre usuários
+      window.location.assign("/entrar");
     }
   };
 
-  return ( // Retorna o componente ProfileForm
+  return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -127,32 +140,32 @@ export function ProfileForm() {
             Cadastro de Perfil
           </h1>
           <p className="mt-2 text-zinc-600 dark:text-zinc-400">
-            Preencha suas informações para criar seu perfil profissional completo.
+            Logado como{" "}
+            <span className="font-medium text-zinc-800 dark:text-zinc-200">
+              {email}
+            </span>
+            . O currículo gerado usa os dados já salvos no perfil.
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="shrink-0"
-        >
-          {isLoggingOut ? "Saindo..." : "Sair"}
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => window.open("/api/profile/curriculum", "_blank")}
+          >
+            Gerar currículo
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+          >
+            {isLoggingOut ? "Saindo..." : "Sair"}
+          </Button>
+        </div>
       </header>
-
-      {isLoading && (
-        <p className="mb-6 text-sm text-zinc-500 dark:text-zinc-400">
-          Carregando perfil...
-        </p>
-      )}
-
-      {loadError && (
-        <p className="mb-6 text-sm font-medium text-red-600 dark:text-red-400">
-          {loadError}
-        </p>
-      )}
 
       <nav
         aria-label="Seções do formulário"
@@ -181,7 +194,12 @@ export function ProfileForm() {
         <div id="basic">
           <BasicInfoSection
             data={formData.basicInfo}
-            onChange={(basicInfo) => setFormData({ ...formData, basicInfo })}
+            onChange={(basicInfo) =>
+              setFormData({
+                ...formData,
+                basicInfo: { ...basicInfo, email },
+              })
+            }
           />
         </div>
 
@@ -228,7 +246,7 @@ export function ProfileForm() {
 
         <div id="resume">
           <ResumeUploadSection
-            file={formData.resume}
+            resume={formData.resume}
             onChange={(resume) => setFormData({ ...formData, resume })}
           />
         </div>
@@ -249,16 +267,14 @@ export function ProfileForm() {
                 {submitMessage}
               </span>
             )}
-            <Button
-              type="submit"
-              disabled={isSubmitting || isLoading}
-              className="min-w-32"
-            >
+            <Button type="submit" disabled={isSubmitting} className="min-w-32">
               {isSubmitting ? "Salvando..." : "Salvar perfil"}
             </Button>
           </div>
         </footer>
       </form>
+      {/* userId reserved for future per-user UI keys */}
+      <span className="sr-only" data-user-id={userId} />
     </div>
   );
 }
