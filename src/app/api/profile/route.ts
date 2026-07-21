@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import { getAuthUser, unauthorizedResponse } from "@/lib/auth-request";
+import { jsonNoStore } from "@/lib/api-response";
+import { withAuth } from "@/lib/api-handler";
+import { unauthorizedResponse } from "@/lib/auth-request";
 import {
   filterFilledProfileLists,
   formSectionsToProfileData,
@@ -15,131 +16,86 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
-function jsonNoStore(data: unknown, init?: ResponseInit) {
-  const response = NextResponse.json(data, init);
-  response.headers.set("Cache-Control", "private, no-store, max-age=0");
-  response.headers.set("Pragma", "no-cache");
-  return response;
-}
+export const GET = withAuth("[GET /api/profile]", async ({ authUser }) => {
+  const result = await getAuthenticatedUserProfile(authUser.userId);
 
-export async function GET() {
-  try {
-    const authUser = await getAuthUser();
-
-    if (!authUser) {
-      return unauthorizedResponse();
-    }
-
-    const result = await getAuthenticatedUserProfile(authUser.userId);
-
-    if (!result) {
-      return unauthorizedResponse();
-    }
-
-    if (result.user.email.toLowerCase() !== authUser.email.toLowerCase()) {
-      return unauthorizedResponse();
-    }
-
-    return jsonNoStore(result.formData);
-  } catch (error) {
-    console.error("[GET /api/profile]", error);
-    return jsonNoStore(
-      {
-        error: "Erro interno do servidor",
-        ...(process.env.NODE_ENV === "development" && {
-          detail: error instanceof Error ? error.message : String(error),
-        }),
-      },
-      { status: 500 },
-    );
+  if (!result) {
+    return unauthorizedResponse();
   }
-}
 
-export async function PUT(request: Request) {
-  try {
-    const authUser = await getAuthUser();
+  if (result.user.email.toLowerCase() !== authUser.email.toLowerCase()) {
+    return unauthorizedResponse();
+  }
 
-    if (!authUser) {
-      return unauthorizedResponse();
-    }
+  return jsonNoStore(result.formData);
+});
 
-    const body = await request.json();
-    const filledLists = filterFilledProfileLists(body);
+export const PUT = withAuth("[PUT /api/profile]", async ({ authUser, request }) => {
+  const body = await request.json();
+  const filledLists = filterFilledProfileLists(body);
 
-    const parsed = parseBody(profileUpdateSchema, {
-      ...body,
-      ...filledLists,
-    });
+  const parsed = parseBody(profileUpdateSchema, {
+    ...body,
+    ...filledLists,
+  });
 
-    if (parsed.error) {
-      return parsed.error;
-    }
+  if (parsed.error) {
+    return parsed.error;
+  }
 
-    const mapped = formSectionsToProfileData(parsed.data);
-    const nestedLists = {
-      experiences: { create: mapped.experiences },
-      educations: { create: mapped.educations },
-      skills: { create: mapped.skills },
-      languages: { create: mapped.languages },
-    };
+  const mapped = formSectionsToProfileData(parsed.data);
+  const nestedLists = {
+    experiences: { create: mapped.experiences },
+    educations: { create: mapped.educations },
+    skills: { create: mapped.skills },
+    languages: { create: mapped.languages },
+  };
 
-    const user = await prisma.user.update({
-      where: { id: authUser.userId },
-      data: {
-        name: mapped.userName,
-        profile: {
-          upsert: {
-            create: {
-              ...mapped.profile,
-              ...nestedLists,
+  const user = await prisma.user.update({
+    where: { id: authUser.userId },
+    data: {
+      name: mapped.userName,
+      profile: {
+        upsert: {
+          create: {
+            ...mapped.profile,
+            ...nestedLists,
+          },
+          update: {
+            ...mapped.profile,
+            experiences: {
+              deleteMany: {},
+              create: mapped.experiences,
             },
-            update: {
-              ...mapped.profile,
-              experiences: {
-                deleteMany: {},
-                create: mapped.experiences,
-              },
-              educations: {
-                deleteMany: {},
-                create: mapped.educations,
-              },
-              skills: {
-                deleteMany: {},
-                create: mapped.skills,
-              },
-              languages: {
-                deleteMany: {},
-                create: mapped.languages,
-              },
+            educations: {
+              deleteMany: {},
+              create: mapped.educations,
+            },
+            skills: {
+              deleteMany: {},
+              create: mapped.skills,
+            },
+            languages: {
+              deleteMany: {},
+              create: mapped.languages,
             },
           },
         },
       },
-      include: {
-        profile: {
-          include: profileInclude,
-        },
+    },
+    include: {
+      profile: {
+        include: profileInclude,
       },
-    });
+    },
+  });
 
-    if (user.email.toLowerCase() !== authUser.email.toLowerCase()) {
-      return unauthorizedResponse();
-    }
-
-    return jsonNoStore({
-      message: "Perfil salvo com sucesso",
-      ...profileToFormSections(user, user.profile as ProfileWithRelations | null),
-    });
-  } catch (error) {
-    console.error("[PUT /api/profile]", error);
-    return jsonNoStore(
-      {
-        error: "Erro interno do servidor",
-        ...(process.env.NODE_ENV === "development" && {
-          detail: error instanceof Error ? error.message : String(error),
-        }),
-      },
-      { status: 500 },
-    );
+  if (user.email.toLowerCase() !== authUser.email.toLowerCase()) {
+    return unauthorizedResponse();
   }
-}
+
+  return jsonNoStore({
+    message: "Perfil salvo com sucesso",
+    ...profileToFormSections(user, user.profile as ProfileWithRelations | null),
+  });
+});

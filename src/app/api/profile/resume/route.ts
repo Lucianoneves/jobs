@@ -12,7 +12,7 @@ import {
   saveResumeFile,
 } from "@/lib/resume-storage";
 
-async function ensureProfile(userId: string) {
+async function ensureProfile(userId: string) { //
   return prisma.profile.upsert({
     where: { userId },
     create: { userId },

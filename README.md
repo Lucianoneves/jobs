@@ -57,6 +57,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 | Rota | Acesso | Descrição |
 |------|--------|-----------|
 | `/` | Protegida | Formulário de perfil (dados carregados no servidor) |
+| `/vagas` | Protegida | Análise de vagas × perfil (aderência) |
 | `/entrar` | Pública | Login |
 | `/cadastro` | Pública | Registro de conta |
 
@@ -73,6 +74,10 @@ Abra [http://localhost:3000](http://localhost:3000).
 | `GET` | `/api/profile/resume` | Baixa o arquivo enviado |
 | `DELETE` | `/api/profile/resume` | Remove o arquivo enviado |
 | `GET` | `/api/profile/curriculum` | Gera HTML do currículo a partir do perfil salvo |
+| `GET` | `/api/jobs` | Lista vagas do usuário com a aderência calculada |
+| `POST` | `/api/jobs` | Cria vaga e retorna a análise de aderência |
+| `GET` | `/api/jobs/[id]` | Carrega uma vaga com a análise |
+| `DELETE` | `/api/jobs/[id]` | Remove uma vaga |
 
 ## Estrutura do projeto
 
@@ -81,31 +86,42 @@ src/
 ├── app/
 │   ├── api/
 │   │   ├── auth/           # register, login, logout
+│   │   ├── jobs/           # vagas + análise de aderência
 │   │   └── profile/        # profile, resume, curriculum
 │   ├── cadastro/
 │   ├── entrar/
+│   ├── vagas/              # página de análise de vagas
 │   └── page.tsx            # home protegida
 ├── components/
 │   ├── auth/
+│   ├── jobs/               # JobsManager
 │   ├── profile/
 │   │   └── sections/       # seções do formulário
 │   └── ui/
 ├── hooks/
 │   └── useAuthSubmit.ts
 ├── lib/
+│   ├── api-handler.ts      # withAuth: auth + try/catch nas rotas
+│   ├── api-response.ts     # jsonNoStore + serverError compartilhados
 │   ├── auth-cookies.ts
 │   ├── auth-request.ts     # auth nas rotas de API
 │   ├── curriculum.ts       # HTML do currículo gerado
+│   ├── env.ts              # validação de JWT_SECRET / DATABASE_URL
+│   ├── job-analysis.ts     # aderência perfil × requisitos (pura)
+│   ├── job-mapper.ts       # vaga (banco) → resposta
+│   ├── job-query.ts        # leitura de vagas + palavras-chave do perfil
 │   ├── jwt.ts
 │   ├── prisma.ts
 │   ├── profile-mapper.ts   # banco ↔ formulário
 │   ├── profile-query.ts    # leitura do perfil autenticado
+│   ├── rate-limit.ts       # limitador em memória (auth)
 │   ├── resume-constants.ts
 │   ├── resume-storage.ts
 │   └── validations/
 ├── types/
+│   ├── job.ts
 │   └── profile.ts
-└── middleware.ts           # gate da rota /
+└── middleware.ts           # gate das rotas / e /vagas
 tests/                      # suíte Vitest (espelha áreas do src)
 ├── api/                    # rotas de autenticação e perfil
 └── lib/                    # validações, jwt, mapper, currículo
@@ -119,11 +135,13 @@ uploads/                    # arquivos enviados (gitignored)
 
 ```
 User (1) ────── (1) Profile
-                   │
-                   ├── (N) Experience
-                   ├── (N) Education
-                   ├── (N) Skill
-                   └── (N) Language
+   │               │
+   │               ├── (N) Experience
+   │               ├── (N) Education
+   │               ├── (N) Skill
+   │               └── (N) Language
+   │
+   └── (N) Job
 ```
 
 | Model | Descrição |
@@ -134,6 +152,7 @@ User (1) ────── (1) Profile
 | **Education** | Formação acadêmica |
 | **Skill** | Habilidades |
 | **Language** | Idiomas |
+| **Job** | Vaga cadastrada pelo usuário (`title`, `company`, `description`, `requirements[]`) — 1:N com `User` |
 
 **Profile:** `phone`, `birthDate`, `city`, `state`, `linkedin`, `portfolio`, `desiredRole`, `summary`, `workModel`, `availability`, `resumeFileName`, `resumeMimeType`, `resumeSize`, `resumePath`, `resumeUploadedAt`.
 
@@ -209,17 +228,32 @@ User (1) ────── (1) Profile
 - [x] E-mail da sessão somente leitura no formulário
 - [x] Sem cache entre logins de usuários diferentes
 
-### Etapa 3 — Análise de vagas (pendente)
+### Etapa 3 — Análise de vagas ✅
 
-- [ ] Model e API para vagas
-- [ ] Comparação perfil × requisitos da vaga
-- [ ] UI de análise
+- [x] Model `Job` 1:N com `User` + migration
+- [x] `GET` / `POST /api/jobs` e `GET` / `DELETE /api/jobs/[id]`
+- [x] Comparação perfil × requisitos da vaga (`src/lib/job-analysis.ts`)
+- [x] Score de aderência + requisitos atendidos e lacunas
+- [x] Página `/vagas` (`JobsManager`) protegida pelo middleware
+- [x] Validação Zod + testes (`job-analysis`, `jobs.route`)
+
+**Como funciona a aderência:** o perfil salvo gera palavras-chave (cargo desejado, habilidades, idiomas e cargos de experiência). Cada requisito da vaga é comparado (sem acentos/caixa) a essas palavras-chave; o score é a proporção de requisitos atendidos. A análise é sempre recalculada a partir do perfil atual — nada é congelado no banco.
 
 ## Fluxo atual
 
 ```
-Cadastro → Login → Perfil (salvar) → Upload (opcional) → Gerar currículo → Logout
+Cadastro → Login → Perfil (salvar) → Upload (opcional) → Gerar currículo → Analisar vagas → Logout
 ```
+
+## Qualidade e segurança
+
+| Recurso | Onde | Descrição |
+|---------|------|-----------|
+| Validação de ambiente | `src/lib/env.ts` | `JWT_SECRET`/`DATABASE_URL` exigidos; fallback de dev fora de produção, erro explícito em produção |
+| Rate limiting | `src/lib/rate-limit.ts` | Limitador em memória (5 req/min por IP) aplicado a `login` e `register` (HTTP 429) |
+| Handler de rota | `src/lib/api-handler.ts` | `withAuth` centraliza autenticação, `try/catch` e log; usado em `profile`, `curriculum` e `jobs` |
+| Respostas padronizadas | `src/lib/api-response.ts` | `jsonNoStore` (headers `no-store`) e `serverError` compartilhados |
+| CI | `.github/workflows/ci.yml` | `npm ci` → `prisma generate` → `lint` → `test` em cada push/PR |
 
 ## Scripts
 
@@ -242,3 +276,4 @@ Cadastro → Login → Perfil (salvar) → Upload (opcional) → Gerar currícul
 | `add_profile_model` | Tabela `Profile` + enum `WorkModel` |
 | `add_profile_relations` | `Experience`, `Education`, `Skill`, `Language` |
 | `add_profile_resume` | Campos de metadados do arquivo no `Profile` |
+| `add_job_model` | Tabela `Job` (vagas 1:N com `User`) |

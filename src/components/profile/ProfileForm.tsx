@@ -152,6 +152,13 @@ export function ProfileForm({ userId, email, initialData }: ProfileFormProps) {
           <Button
             type="button"
             variant="secondary"
+            onClick={() => window.location.assign("/vagas")}
+          >
+            Analisar vagas
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
             onClick={() => window.open("/api/profile/curriculum", "_blank")}
           >
             Gerar currículo

@@ -10,6 +10,12 @@ import {
   resumeToForm,
   type ProfileWithRelations,
 } from "@/lib/profile-mapper";
+import {
+  emptyEducation,
+  emptyExperience,
+  TEST_USER,
+  validProfilePayload,
+} from "../helpers/fixtures";
 
 describe("isEmpty*", () => {
   it("detecta experiência vazia", () => {
@@ -32,15 +38,7 @@ describe("filterFilledProfileLists", () => {
   it("remove linhas vazias das listas", () => {
     const result = filterFilledProfileLists({
       professionalExperience: [
-        {
-          id: "1",
-          company: "",
-          role: "",
-          startDate: "",
-          endDate: "",
-          current: false,
-          description: "",
-        },
+        emptyExperience("1"),
         {
           id: "2",
           company: "Acme",
@@ -51,17 +49,7 @@ describe("filterFilledProfileLists", () => {
           description: "",
         },
       ],
-      academicEducation: [
-        {
-          id: "1",
-          institution: "",
-          course: "",
-          level: "",
-          startDate: "",
-          endDate: "",
-          inProgress: false,
-        },
-      ],
+      academicEducation: [emptyEducation()],
       skills: [
         { id: "1", name: "", level: "" },
         { id: "2", name: "React", level: "avancado" },
@@ -79,50 +67,43 @@ describe("filterFilledProfileLists", () => {
 
 describe("formSectionsToProfileData", () => {
   it("mapeia formulário para dados de persistência", () => {
-    const mapped = formSectionsToProfileData({
-      basicInfo: {
-        fullName: "  Maria Silva  ",
-        phone: "11999999999",
-        birthDate: "1990-05-20",
-        city: "São Paulo",
-        state: "SP",
-        linkedin: "https://linkedin.com/in/maria",
-        portfolio: "",
-      },
-      professionalObjective: {
-        desiredRole: "Dev",
-        summary: "Resumo",
-        workModel: "remoto",
-        availability: "Imediata",
-      },
-      professionalExperience: [
-        {
-          company: "Acme",
-          role: "Dev",
-          startDate: "2020-01",
-          endDate: "2022-06",
-          current: true,
-          description: "  APIs  ",
+    const mapped = formSectionsToProfileData(
+      validProfilePayload({
+        basicInfo: {
+          fullName: "  Maria Silva  ",
+          birthDate: "1990-05-20",
         },
-      ],
-      academicEducation: [
-        {
-          institution: "USP",
-          course: "CC",
-          level: "graduacao",
-          startDate: "2016-02",
-          endDate: "2020-12",
-          inProgress: false,
+        professionalObjective: {
+          desiredRole: "Dev",
+          summary: "Resumo",
         },
-      ],
-      skills: [{ name: "TS", level: "avancado" }],
-      languages: [{ name: "Inglês", level: "" }],
-    });
+        professionalExperience: [
+          {
+            company: "Acme",
+            role: "Dev",
+            startDate: "2020-01",
+            endDate: "2022-06",
+            current: true,
+            description: "  APIs  ",
+          },
+        ],
+        academicEducation: [
+          {
+            institution: "USP",
+            course: "CC",
+            level: "graduacao",
+            startDate: "2016-02",
+            endDate: "2020-12",
+            inProgress: false,
+          },
+        ],
+        skills: [{ name: "TS", level: "avancado" }],
+        languages: [{ name: "Inglês", level: "" }],
+      }),
+    );
 
     expect(mapped.userName).toBe("Maria Silva");
-    expect(mapped.profile.birthDate).toEqual(
-      new Date(Date.UTC(1990, 4, 20)),
-    );
+    expect(mapped.profile.birthDate).toEqual(new Date(Date.UTC(1990, 4, 20)));
     expect(mapped.profile.workModel).toBe("remoto");
     expect(mapped.profile.portfolio).toBeNull();
     expect(mapped.experiences[0]).toMatchObject({
@@ -136,27 +117,29 @@ describe("formSectionsToProfileData", () => {
   });
 
   it("converte workModel vazio em null", () => {
-    const mapped = formSectionsToProfileData({
-      basicInfo: {
-        fullName: "Ana",
-        phone: "11",
-        birthDate: "",
-        city: "Rio",
-        state: "RJ",
-        linkedin: "",
-        portfolio: "",
-      },
-      professionalObjective: {
-        desiredRole: "Dev",
-        summary: "Resumo",
-        workModel: "",
-        availability: "",
-      },
-      professionalExperience: [],
-      academicEducation: [],
-      skills: [],
-      languages: [],
-    });
+    const mapped = formSectionsToProfileData(
+      validProfilePayload({
+        basicInfo: {
+          fullName: "Ana",
+          phone: "11",
+          birthDate: "",
+          city: "Rio",
+          state: "RJ",
+          linkedin: "",
+          portfolio: "",
+        },
+        professionalObjective: {
+          desiredRole: "Dev",
+          summary: "Resumo",
+          workModel: "",
+          availability: "",
+        },
+        professionalExperience: [],
+        academicEducation: [],
+        skills: [],
+        languages: [],
+      }),
+    );
 
     expect(mapped.profile.workModel).toBeNull();
     expect(mapped.profile.birthDate).toBeNull();
@@ -166,18 +149,19 @@ describe("formSectionsToProfileData", () => {
 describe("profileToFormSections", () => {
   it("preenche seções a partir do usuário sem perfil", () => {
     const form = profileToFormSections(
-      { name: "Maria", email: "maria@email.com" },
+      { name: "Maria", email: TEST_USER.email },
       null,
     );
 
     expect(form.basicInfo.fullName).toBe("Maria");
-    expect(form.basicInfo.email).toBe("maria@email.com");
+    expect(form.basicInfo.email).toBe(TEST_USER.email);
     expect(form.professionalExperience).toHaveLength(1);
     expect(form.professionalExperience[0]?.company).toBe("");
     expect(form.resume).toBeNull();
   });
 
   it("mapeia perfil com relações", () => {
+    const now = new Date();
     const profile = {
       id: "p1",
       userId: "u1",
@@ -196,8 +180,8 @@ describe("profileToFormSections", () => {
       resumeSize: null,
       resumePath: null,
       resumeUploadedAt: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: now,
+      updatedAt: now,
       experiences: [
         {
           id: "e1",
@@ -208,8 +192,8 @@ describe("profileToFormSections", () => {
           endDate: null,
           current: true,
           description: "APIs",
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          createdAt: now,
+          updatedAt: now,
         },
       ],
       educations: [],
@@ -219,15 +203,15 @@ describe("profileToFormSections", () => {
           profileId: "p1",
           name: "TypeScript",
           level: "avancado",
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          createdAt: now,
+          updatedAt: now,
         },
       ],
       languages: [],
     } as unknown as ProfileWithRelations;
 
     const form = profileToFormSections(
-      { name: "Maria", email: "maria@email.com" },
+      { name: "Maria", email: TEST_USER.email },
       profile,
     );
 
@@ -258,14 +242,14 @@ describe("resumeToForm", () => {
 
   it("mapeia metadados completos do currículo", () => {
     const uploadedAt = new Date("2024-06-01T12:00:00.000Z");
-    const result = resumeToForm({
-      resumeFileName: "cv.pdf",
-      resumeMimeType: "application/pdf",
-      resumeSize: 2048,
-      resumeUploadedAt: uploadedAt,
-    } as never);
-
-    expect(result).toEqual({
+    expect(
+      resumeToForm({
+        resumeFileName: "cv.pdf",
+        resumeMimeType: "application/pdf",
+        resumeSize: 2048,
+        resumeUploadedAt: uploadedAt,
+      } as never),
+    ).toEqual({
       fileName: "cv.pdf",
       mimeType: "application/pdf",
       size: 2048,

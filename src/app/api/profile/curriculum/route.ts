@@ -1,4 +1,5 @@
-import { getAuthUser, unauthorizedResponse } from "@/lib/auth-request";
+import { withAuth } from "@/lib/api-handler";
+import { unauthorizedResponse } from "@/lib/auth-request";
 import {
   buildCurriculumHtml,
   curriculumFileName,
@@ -9,14 +10,9 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
-export async function GET() {
-  try {
-    const authUser = await getAuthUser();
-
-    if (!authUser) {
-      return unauthorizedResponse();
-    }
-
+export const GET = withAuth(
+  "[GET /api/profile/curriculum]",
+  async ({ authUser }) => {
     const result = await getAuthenticatedUserProfile(authUser.userId);
 
     if (!result) {
@@ -39,21 +35,5 @@ export async function GET() {
         Pragma: "no-cache",
       },
     });
-  } catch (error) {
-    console.error("[GET /api/profile/curriculum]", error);
-    return Response.json(
-      {
-        error: "Erro interno do servidor",
-        ...(process.env.NODE_ENV === "development" && {
-          detail: error instanceof Error ? error.message : String(error),
-        }),
-      },
-      {
-        status: 500,
-        headers: {
-          "Cache-Control": "private, no-store, max-age=0",
-        },
-      },
-    );
-  }
-}
+  },
+);

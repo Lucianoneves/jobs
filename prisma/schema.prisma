@@ -19,6 +19,7 @@ model User {
   password  String
   createdAt DateTime @default(now())
   profile   Profile?
+  jobs      Job[]
 }
 
 model Profile {
@@ -102,6 +103,20 @@ model Language {
   updatedAt DateTime       @updatedAt
 
   @@index([profileId])
+}
+
+model Job {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  company      String   @default("")
+  description  String   @default("") @db.Text
+  requirements String[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
 }
 
 enum WorkModel {

@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { signToken, verifyToken } from "@/lib/jwt";
+import { TEST_USER } from "../helpers/fixtures";
 
 describe("jwt", () => {
-  it("assina e verifica um token válido", () => {
-    const payload = { userId: "user-1", email: "maria@email.com" };
-    const token = signToken(payload);
-    const verified = verifyToken(token);
+  const payload = { userId: TEST_USER.id, email: TEST_USER.email };
 
-    expect(verified).toMatchObject(payload);
+  it("assina e verifica um token válido", () => {
+    expect(verifyToken(signToken(payload))).toMatchObject(payload);
   });
 
   it("retorna null para token inválido", () => {

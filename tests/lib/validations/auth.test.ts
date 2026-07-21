@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { loginSchema, registerSchema } from "@/lib/validations/auth";
+import { TEST_USER } from "../../helpers/fixtures";
 
 describe("registerSchema", () => {
   const valid = {
-    name: "Maria Silva",
-    email: "maria@email.com",
+    name: TEST_USER.name,
+    email: TEST_USER.email,
     password: "senha123",
     confirmPassword: "senha123",
   };
@@ -14,25 +15,25 @@ describe("registerSchema", () => {
   });
 
   it("rejeita nome curto", () => {
-    const result = registerSchema.safeParse({ ...valid, name: "A" });
-    expect(result.success).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, name: "A" }).success).toBe(
+      false,
+    );
   });
 
   it("rejeita e-mail inválido", () => {
-    const result = registerSchema.safeParse({
-      ...valid,
-      email: "nao-e-email",
-    });
-    expect(result.success).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...valid, email: "nao-e-email" }).success,
+    ).toBe(false);
   });
 
   it("rejeita senha curta", () => {
-    const result = registerSchema.safeParse({
-      ...valid,
-      password: "123",
-      confirmPassword: "123",
-    });
-    expect(result.success).toBe(false);
+    expect(
+      registerSchema.safeParse({
+        ...valid,
+        password: "123",
+        confirmPassword: "123",
+      }).success,
+    ).toBe(false);
   });
 
   it("rejeita senhas diferentes", () => {
@@ -51,25 +52,22 @@ describe("loginSchema", () => {
   it("aceita login válido", () => {
     expect(
       loginSchema.safeParse({
-        email: "maria@email.com",
+        email: TEST_USER.email,
         password: "senha123",
       }).success,
     ).toBe(true);
   });
 
   it("rejeita senha vazia", () => {
-    const result = loginSchema.safeParse({
-      email: "maria@email.com",
-      password: "",
-    });
-    expect(result.success).toBe(false);
+    expect(
+      loginSchema.safeParse({ email: TEST_USER.email, password: "" }).success,
+    ).toBe(false);
   });
 
   it("rejeita e-mail inválido", () => {
-    const result = loginSchema.safeParse({
-      email: "invalido",
-      password: "senha123",
-    });
-    expect(result.success).toBe(false);
+    expect(
+      loginSchema.safeParse({ email: "invalido", password: "senha123" })
+        .success,
+    ).toBe(false);
   });
 });

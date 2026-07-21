@@ -1,4 +1,4 @@
-import type {
+import type { // Importa os tipos do Prisma
   Education,
   Experience,
   Language,
@@ -7,27 +7,27 @@ import type {
   User,
 } from "@/generated/prisma/client";
 import type {
-  AcademicEducation,
+  AcademicEducation, // Importa os tipos do formulário
   BasicInfo,
   Language as FormLanguage,
-  ProfessionalExperience,
+  ProfessionalExperience, // Importa os tipos do formulário
   ProfessionalObjective,
-  ResumeInfo,
+  ResumeInfo, // Importa os tipos do formulário
   Skill as FormSkill,
 } from "@/types/profile";
 import type { profileUpdateSchema } from "@/lib/validations/profile";
 import type { z } from "zod";
 
-type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>; // Tipo para o input de atualização do perfil
 
-export type ProfileWithRelations = Profile & {
+export type ProfileWithRelations = Profile & { // Tipo para o perfil com as relações
   experiences: Experience[];
   educations: Education[];
   skills: Skill[];
   languages: Language[];
 };
 
-function formatDateOnly(value: Date): string {
+function formatDateOnly(value: Date): string { // Formata a data apenas com o ano, mês e dia
   const year = value.getUTCFullYear();
   const month = String(value.getUTCMonth() + 1).padStart(2, "0");
   const day = String(value.getUTCDate()).padStart(2, "0");
@@ -48,7 +48,7 @@ function parseDateOnly(value: string): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-function emptyEducation(): AcademicEducation {
+function emptyEducation(): AcademicEducation { // Função para criar uma formação vazia
   return {
     id: crypto.randomUUID(),
     institution: "",
@@ -72,7 +72,7 @@ function emptyExperience(): ProfessionalExperience {
   };
 }
 
-function emptySkill(): FormSkill {
+function emptySkill(): FormSkill { // Função para criar uma habilidade vazia
   return { id: crypto.randomUUID(), name: "", level: "" };
 }
 

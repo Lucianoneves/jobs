@@ -11,7 +11,7 @@ export const profileInclude = {
   languages: { orderBy: { name: "asc" as const } },
 };
 
-export async function getAuthenticatedUserProfile(userId: string) {
+export async function getAuthenticatedUserProfile(userId: string) { //
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
